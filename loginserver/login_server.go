@@ -12,6 +12,7 @@ import (
 	"github.com/fish-tennis/gserver/cfg"
 	"github.com/fish-tennis/gserver/db"
 	. "github.com/fish-tennis/gserver/internal"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"github.com/fish-tennis/gserver/network"
 	"github.com/fish-tennis/gserver/pb"
 	"github.com/fish-tennis/gserver/util"
@@ -81,6 +82,11 @@ func (this *LoginServer) Init(ctx context.Context, configFile string) bool {
 	this.initNetwork()
 	// 初始化DB操作协程池,将登录/注册等含DB查询的请求从收包goroutine卸载
 	InitDbWorkerPool()
+	// login专属运维指标(每秒):DB协程池排队数(登录/注册请求的积压观测);
+	// login无"在线人数"语义(无状态短连接,不设置online_players)
+	this.AddUpdateHook(func(ctx context.Context, updateCount int64) {
+		metrics.SetDbWorkerQueueLen(DbWorkerPoolQueueLen())
+	})
 	slog.Info("LoginServer.Init")
 	return true
 }

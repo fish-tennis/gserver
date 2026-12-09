@@ -125,6 +125,20 @@ func GetGuildById(guildId int64) *Guild {
 	return guild.(*Guild)
 }
 
+// GetActiveGuildCount 统计本服当前活跃的公会实体数,供运维指标(active_guilds)每秒上报
+// _guildMgr未初始化(如单元测试环境)时返回0,避免空指针
+func GetActiveGuildCount() int {
+	if _guildMgr == nil {
+		return 0
+	}
+	count := 0
+	_guildMgr.Range(func(entity gentity.RoutineEntity) bool {
+		count++
+		return true
+	})
+	return count
+}
+
 // 服务器列表,触发公会重新分配
 func onServerListUpdate(serverList map[string][]*pb.ServerInfo, oldServerList map[string][]*pb.ServerInfo) {
 	_guildMgr.ReBalance()

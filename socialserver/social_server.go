@@ -10,6 +10,7 @@ import (
 	"github.com/fish-tennis/gserver/cache"
 	"github.com/fish-tennis/gserver/db"
 	. "github.com/fish-tennis/gserver/internal"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"github.com/fish-tennis/gserver/social"
 )
 
@@ -47,6 +48,10 @@ func (this *SocialServer) Init(ctx context.Context, configFile string) bool {
 	for _, hook := range this.BaseServer.GetServerHooks() {
 		hook.OnApplicationInit(nil)
 	}
+	// 每秒上报本服活跃公会实体数到运维指标(active_guilds)
+	this.AddUpdateHook(func(ctx context.Context, updateCount int64) {
+		metrics.SetActiveGuilds(social.GetActiveGuildCount())
+	})
 	slog.Info("SocialServer.Init")
 	return true
 }

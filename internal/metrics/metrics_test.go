@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 // 等待运维HTTP服务就绪(Start为异步启动)
@@ -89,5 +91,45 @@ func TestMetricsHttpServer(t *testing.T) {
 	Shutdown()
 	if httpServer != nil {
 		t.Fatal("httpServer should be nil after Shutdown")
+	}
+}
+
+// TestMetricFunctions 验证各指标的Set/Inc函数语义:
+// Gauge写入读值、Counter累加、带标签的CounterVec按标签维度独立计数。
+// 注:指标是包级单例,本用例是这些新增指标的唯一写入方,直接断言绝对值即可
+func TestMetricFunctions(t *testing.T) {
+	// Gauge类
+	SetActiveGuilds(12)
+	if got := testutil.ToFloat64(activeGuilds); got != 12 {
+		t.Fatalf("activeGuilds = %v, want 12", got)
+	}
+	// Counter类
+	IncFallback()
+	IncFallback()
+	if got := testutil.ToFloat64(fallbacks); got != 2 {
+		t.Fatalf("fallbacks = %v, want 2", got)
+	}
+	IncAlert()
+	if got := testutil.ToFloat64(alerts); got != 1 {
+		t.Fatalf("alerts = %v, want 1", got)
+	}
+	IncPlayerChannelDrop()
+	if got := testutil.ToFloat64(playerChannelDrops); got != 1 {
+		t.Fatalf("playerChannelDrops = %v, want 1", got)
+	}
+	// CounterVec类:同指标不同标签独立计数(运维查询按标签分组,串扰会导致归因错误)
+	IncRouteError("GameServerNotReached")
+	IncRouteError("GameServerNotReached")
+	IncRouteError("PlayerNil")
+	if got := testutil.ToFloat64(routeErrors.WithLabelValues("GameServerNotReached")); got != 2 {
+		t.Fatalf("routeErrors[GameServerNotReached] = %v, want 2", got)
+	}
+	if got := testutil.ToFloat64(routeErrors.WithLabelValues("PlayerNil")); got != 1 {
+		t.Fatalf("routeErrors[PlayerNil] = %v, want 1", got)
+	}
+	IncLoginRequest("ok")
+	IncLoginRequest("try_later")
+	if got := testutil.ToFloat64(loginRequests.WithLabelValues("ok")); got != 1 {
+		t.Fatalf("loginRequests[ok] = %v, want 1", got)
 	}
 }

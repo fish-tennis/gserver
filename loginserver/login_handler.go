@@ -7,6 +7,7 @@ import (
 	"github.com/fish-tennis/gserver/cache"
 	"github.com/fish-tennis/gserver/db"
 	"github.com/fish-tennis/gserver/internal"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"github.com/fish-tennis/gserver/network"
 	"github.com/fish-tennis/gserver/pb"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -27,6 +28,8 @@ func onLoginReq(connection Connection, packet Packet) {
 			AccountName: accountName,
 		}, int32(pb.ErrorCode_ErrorCode_TryLater))
 		slog.Warn("DbWorkerPool full for onLoginReq", "accountName", accountName)
+		// 该分支直接回包不经过processLoginReq的defer,单独计入登录结果指标
+		metrics.IncLoginRequest("try_later")
 	}
 }
 
@@ -45,6 +48,18 @@ func processLoginReq(connection Connection, packet Packet, req *pb.LoginReq) {
 	defer func() {
 		network.SendPacketAdaptWithError(connection, packet, loginRes, int32(errorCode))
 		slog.Debug("loginRes", "accountName", loginRes.AccountName, "accountId", account.GetId(), "gameServer", loginRes.GameServer, "error", errorCode)
+		// 登录结果统一出口,按errorCode分类计数(login_requests_total):
+		// 成功/未注册/稍后重试之外的所有错误(密码错误/封禁/维护/DB错误等)归为error
+		result := "error"
+		switch errorCode {
+		case 0:
+			result = "ok"
+		case pb.ErrorCode_ErrorCode_NotReg:
+			result = "not_reg"
+		case pb.ErrorCode_ErrorCode_TryLater:
+			result = "try_later"
+		}
+		metrics.IncLoginRequest(result)
 	}()
 	// DB协程池中执行,connection跨协程:连接已断开则直接返回,避免无意义的DB查询
 	if !connection.IsConnected() {

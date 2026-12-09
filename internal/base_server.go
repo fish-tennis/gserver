@@ -17,7 +17,7 @@ import (
 	"github.com/fish-tennis/gentity/util"
 	. "github.com/fish-tennis/gnet"
 	"github.com/fish-tennis/gserver/cache"
-	"github.com/fish-tennis/gserver/metrics"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"github.com/fish-tennis/gserver/network"
 	"github.com/fish-tennis/gserver/pb"
 	gserverutil "github.com/fish-tennis/gserver/util"
@@ -330,10 +330,11 @@ func (this *BaseServer) OnUpdate(ctx context.Context, updateCount int64) {
 	this.serverInfo.LastActiveTime = util.GetCurrentMS()
 	this.GetServerList().RegisterLocalServerInfo()
 	this.GetServerList().FindAndConnectServers(ctx)
-	// 每秒刷新运维指标(未开启MetricsAddr时只是无谓的原子写,开销可忽略)
-	metrics.SetOnlineCount(this.GetServerList().GetLocalOnlineCount())
+	// 每秒刷新进程级普适指标(协程数);
+	// 类型相关指标已下沉到有语义的子类AddUpdateHook:
+	//   online_players(Game:玩家数/Gate:绑定连接数)与db_worker_queue_len(Game/Login有DB池),
+	//   无语义的类型不设置——Gauge从未Set则不产生/metrics序列,缺席比恒0更明确
 	metrics.SetGoroutines(runtime.NumGoroutine())
-	metrics.SetDbWorkerQueueLen(DbWorkerPoolQueueLen())
 	for _, hook := range this.updateHooks {
 		hook(ctx, updateCount)
 	}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"github.com/fish-tennis/gentity"
 	"github.com/fish-tennis/gnet"
-	"github.com/fish-tennis/gserver/metrics"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"github.com/fish-tennis/gserver/network"
 	"google.golang.org/protobuf/proto"
 	"log/slog"

@@ -3,7 +3,7 @@ package network
 import (
 	"encoding/json"
 	"github.com/fish-tennis/gnet"
-	"github.com/fish-tennis/gserver/metrics"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"

@@ -10,6 +10,7 @@ import (
 	"github.com/fish-tennis/gserver/cache"
 	"github.com/fish-tennis/gserver/db"
 	"github.com/fish-tennis/gserver/internal"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"github.com/fish-tennis/gserver/network"
 	"github.com/fish-tennis/gserver/pb"
 	"github.com/fish-tennis/gserver/util"
@@ -141,6 +142,8 @@ type playerInitTimersMessage struct{}
 func (p *Player) Kick() {
 	if !p.TryPushMessage(&playerKickMessage{}) {
 		slog.Warn("Kick channel full, force Stop", "playerId", p.GetId())
+		// channel满=玩家协程严重积压,计入丢弃指标(player_channel_drops_total)
+		metrics.IncPlayerChannelDrop()
 		p.Stop()
 	}
 }
@@ -206,6 +209,8 @@ type playerEntryReconnectMessage struct {
 func (p *Player) OnDisconnect(connection Connection) {
 	if !p.TryPushMessage(&playerDisconnectMessage{connection: connection}) {
 		slog.Warn("OnDisconnect channel full, force Stop", "playerId", p.GetId())
+		// channel满=玩家协程严重积压,计入丢弃指标(player_channel_drops_total)
+		metrics.IncPlayerChannelDrop()
 		p.Stop()
 	}
 }

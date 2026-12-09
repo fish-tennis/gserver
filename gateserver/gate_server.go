@@ -12,6 +12,7 @@ import (
 	. "github.com/fish-tennis/gnet"
 	"github.com/fish-tennis/gserver/cache"
 	. "github.com/fish-tennis/gserver/internal"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"github.com/fish-tennis/gserver/network"
 	"github.com/fish-tennis/gserver/pb"
 	"github.com/fish-tennis/gserver/util"
@@ -57,6 +58,8 @@ func (s *GateServer) Init(ctx context.Context, configFile string) bool {
 		n := len(s.clients)
 		s.clientsMutex.RUnlock()
 		s.GetServerList().SetLocalOnlineCount(int32(n))
+		// gate专属指标:绑定连接数(login/api/pay/social无在线语义,不设置该指标)
+		metrics.SetOnlineCount(int32(n))
 	})
 	slog.Info("GateServer.Init")
 	return true
@@ -135,6 +138,8 @@ func (s *GateServer) sendRouteErrorRes(connection Connection, origCmd PacketComm
 	})
 	errPacket.SetErrorCode(uint32(errorCode)).SetRpcCallId(rpcCallId)
 	connection.SendPacket(errPacket)
+	// 所有路由失败路径的统一出口,按reason分类计数(route_errors_total)
+	metrics.IncRouteError(reason)
 }
 
 // 检查服务器运行状态,非Running状态时拒绝请求
@@ -281,6 +286,8 @@ func (s *GateServer) routeGameServerIdWithFallback(clientData *network.ClientDat
 	if newServerId > 0 && newServerId != gameServerId {
 		slog.Info("GameServer dead(heartbeat timeout), fallback to another game server",
 			"oldGameServerId", gameServerId, "newGameServerId", newServerId, "connId", clientData.ConnId)
+		// fallback迁移计数(fallbacks_total):game服死亡导致的跨服迁移规模
+		metrics.IncFallback()
 		clientData.SetGameServerId(newServerId)
 		return newServerId
 	}
@@ -378,6 +385,8 @@ func (s *GateServer) routeReconnectToGameServer(connection Connection, packet Pa
 			if newServerId := s.pickGameServer(); newServerId > 0 && newServerId != targetGameServerId {
 				slog.Info("reconnect target GameServer dead(heartbeat timeout), fallback",
 					"playerId", req.GetPlayerId(), "oldGameServerId", targetGameServerId, "newGameServerId", newServerId)
+				// fallback迁移计数(fallbacks_total):重连路径与进游路径共用同一指标
+				metrics.IncFallback()
 				targetGameServerId = newServerId
 			}
 		}

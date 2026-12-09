@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/fish-tennis/gserver/internal/metrics"
 )
 
 // 全局告警管理器实例
@@ -131,6 +133,8 @@ func parseDedupKey(stack []byte) string {
 
 // send 实际发送 HTTP POST 请求到 webhook
 func (a *AlertManager) send(err interface{}, stack []byte, dedupKey string) {
+	// 异步(SendAlert)与同步(SendAlertSync)两条路径的公共发送出口,计入告警指标(alerts_total)
+	metrics.IncAlert()
 	// 构建告警消息文本
 	text := fmt.Sprintf(
 		"[服务器告警]\n"+

@@ -11,6 +11,7 @@ import (
 	"github.com/fish-tennis/gserver/db"
 	"github.com/fish-tennis/gserver/game"
 	"github.com/fish-tennis/gserver/internal"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"github.com/fish-tennis/gserver/network"
 	"github.com/fish-tennis/gserver/pb"
 	"github.com/fish-tennis/gserver/util"
@@ -148,6 +149,8 @@ func processPlayerEntryGameReq(connection Connection, packet Packet, req *pb.Pla
 		if !entryPlayer.OnEntryReconnect(connection, network.IsGatePacket(packet), req, packet) {
 			errorCode = pb.ErrorCode_ErrorCode_TryLater
 			slog.Warn("player channel full for entry reconnect", "playerId", playerId)
+			// channel满=玩家协程严重积压,计入丢弃指标(player_channel_drops_total)
+			metrics.IncPlayerChannelDrop()
 			return
 		}
 		routedToRoutine = true
@@ -354,6 +357,8 @@ func processPlayerReconnectGameReq(connection Connection, packet Packet, req *pb
 	if !player.OnReconnect(connection, network.IsGatePacket(packet), req.GetReconnectSession(), packet) {
 		errorCode = pb.ErrorCode_ErrorCode_TryLater
 		slog.Warn("player channel full for reconnect", "playerId", req.PlayerId)
+		// channel满=玩家协程严重积压,计入丢弃指标(player_channel_drops_total)
+		metrics.IncPlayerChannelDrop()
 		return
 	}
 	routedToRoutine = true

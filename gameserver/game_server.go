@@ -14,6 +14,7 @@ import (
 	"github.com/fish-tennis/gserver/db"
 	"github.com/fish-tennis/gserver/game"
 	. "github.com/fish-tennis/gserver/internal"
+	"github.com/fish-tennis/gserver/internal/metrics"
 	"github.com/fish-tennis/gserver/network"
 	"github.com/fish-tennis/gserver/pb"
 	"google.golang.org/protobuf/proto"
@@ -110,6 +111,11 @@ func (this *GameServer) Init(ctx context.Context, configFile string) bool {
 	// 初始化DB操作协程池,将进游/创角等含DB查询的请求从收包goroutine卸载
 	InitDbWorkerPool()
 
+	// game专属运维指标(每秒):在线玩家数(含断线保留期)与DB协程池排队数(登录/进游等DB请求的积压观测)
+	this.AddUpdateHook(func(ctx context.Context, updateCount int64) {
+		metrics.SetOnlineCount(this.GetServerList().GetLocalOnlineCount())
+		metrics.SetDbWorkerQueueLen(DbWorkerPoolQueueLen())
+	})
 	for _, hook := range this.BaseServer.GetServerHooks() {
 		hook.OnApplicationInit(nil)
 	}
@@ -351,6 +357,8 @@ func (this *GameServer) registerClientPacket(handler *DefaultConnectionHandler) 
 			// 使用 TryPushMessage 非阻塞投递:channel 满时返回错误给客户端,防止阻塞 gate 收包协程
 			if !gamePlayer.CheckConnectionAndRecvClientPacket(connection, playerPacket) {
 				slog.Warn("player channel full, dropping client message", "playerId", playerId, "cmd", packet.Command())
+				// channel满=玩家协程严重积压,客户端消息被丢弃,计入指标(player_channel_drops_total)
+				metrics.IncPlayerChannelDrop()
 				network.SendPacketAdaptWithError(connection, packet, &pb.ErrorRes{
 					Command:   int32(packet.Command()),
 					ResultStr: "ServerBusy",

@@ -27,7 +27,7 @@ var (
 
 	onlinePlayers = prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "online_players",
-		Help: "Current online players (Game: online player count; Gate: bound client connections; others: 0)",
+		Help: "Current online players (Game: online player count; Gate: bound client connections)",
 	}, []string{"server_type", "server_id"})
 
 	goroutines = prometheus.NewGauge(prometheus.GaugeOpts{
@@ -42,7 +42,37 @@ var (
 
 	dbWorkerQueueLen = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "db_worker_queue_len",
-		Help: "Queued tasks in the DB worker pool; near the cap (8 workers * 64 queue capacity) indicates DB backlog",
+		Help: "Queued tasks in the DB worker pool (Game/Login only); near the cap (8 workers * 64 queue capacity) indicates DB backlog",
+	})
+
+	activeGuilds = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "active_guilds",
+		Help: "Current active guild entities on Social servers",
+	})
+
+	routeErrors = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "route_errors_total",
+		Help: "Total gate routing failures by reason (GameServerNotReached/PlayerNil/...)",
+	}, []string{"reason"})
+
+	fallbacks = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "fallbacks_total",
+		Help: "Total gate fallback migrations to another game server (heartbeat timeout)",
+	})
+
+	loginRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "login_requests_total",
+		Help: "Total login requests by result (ok/not_reg/try_later/error)",
+	}, []string{"result"})
+
+	alerts = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "alerts_total",
+		Help: "Total alerts sent via webhook",
+	})
+
+	playerChannelDrops = prometheus.NewCounter(prometheus.CounterOpts{
+		Name: "player_channel_drops_total",
+		Help: "Total client messages dropped due to full player channel (player coroutine backlog)",
 	})
 
 	// 运维HTTP服务(nil=未启动)
@@ -50,7 +80,8 @@ var (
 )
 
 func init() {
-	prometheus.MustRegister(onlinePlayers, goroutines, packetsReceived, dbWorkerQueueLen)
+	prometheus.MustRegister(onlinePlayers, goroutines, packetsReceived, dbWorkerQueueLen,
+		activeGuilds, routeErrors, fallbacks, loginRequests, alerts, playerChannelDrops)
 }
 
 // Init 设置进程的服务器标签,在BaseServer.Init中调用(先于Start)
@@ -126,4 +157,34 @@ func SetDbWorkerQueueLen(n int) {
 // IncPacketReceived 消息处理计数+1(热路径,单次原子加)
 func IncPacketReceived() {
 	packetsReceived.Inc()
+}
+
+// SetActiveGuilds 更新本服活跃公会实体数指标(Social服每秒更新)
+func SetActiveGuilds(n int) {
+	activeGuilds.Set(float64(n))
+}
+
+// IncRouteError 网关路由失败计数+1,按reason分类(GameServerNotReached/PlayerNil/...)
+func IncRouteError(reason string) {
+	routeErrors.WithLabelValues(reason).Inc()
+}
+
+// IncFallback 网关fallback迁移计数+1(目标game服心跳超时判定死亡,玩家迁移到其他game服)
+func IncFallback() {
+	fallbacks.Inc()
+}
+
+// IncLoginRequest 登录请求计数+1,按result分类(ok/not_reg/try_later/error)
+func IncLoginRequest(result string) {
+	loginRequests.WithLabelValues(result).Inc()
+}
+
+// IncAlert webhook告警发送计数+1
+func IncAlert() {
+	alerts.Inc()
+}
+
+// IncPlayerChannelDrop 玩家协程channel满导致丢弃计数+1(玩家协程严重积压的信号)
+func IncPlayerChannelDrop() {
+	playerChannelDrops.Inc()
 }
